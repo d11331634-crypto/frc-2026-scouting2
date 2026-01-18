@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FRC 2026 Scouting System</title>
+    <style>
+        :root {
+            --primary: #0056b3;
+            --auto-bg: #fff3cd;
+            --tele-bg: #d1e7dd;
+            --total-bg: #e2e3e5;
+            --text-dark: #333;
+        }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 0; background: #f4f4f4; }
+        
+        #setup-screen, #scouting-screen { padding: 20px; max-width: 1200px; margin: 0 auto; padding-bottom: 80px; }
+        .hidden { display: none; }
+        
+        h1 { text-align: center; color: var(--text-dark); }
+        
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; margin-bottom: 5px; font-weight: bold; }
+        .form-group input { width: 100%; padding: 10px; font-size: 16px; box-sizing: border-box; }
+        
+        .btn-start { width: 100%; padding: 15px; background: var(--primary); color: white; border: none; font-size: 18px; border-radius: 8px; cursor: pointer; }
+        
+        .scouting-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+        }
+        
+        .robot-card { background: white; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); overflow: hidden; display: flex; flex-direction: column; }
+        .card-header { background: #333; color: white; padding: 10px; text-align: center; font-size: 1.2em; font-weight: bold; }
+        
+        .phase { padding: 15px; border-bottom: 1px solid #ddd; }
+        .phase-title { font-weight: bold; text-transform: uppercase; margin-bottom: 10px; display: block; text-align: center; }
+        .auto-phase { background-color: var(--auto-bg); }
+        .tele-phase { background-color: var(--tele-bg); }
+        
+        /* 總分區域樣式 */
+        .total-phase { background-color: var(--total-bg); text-align: center; padding: 15px; }
+        .total-score-display { font-size: 2em; font-weight: bold; color: #d9534f; }
+        
+        .control-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+        .counter-controls { display: flex; align-items: center; gap: 10px; }
+        .counter-btn { width: 35px; height: 35px; border-radius: 50%; border: 1px solid #999; background: white; font-size: 20px; cursor: pointer; }
+        .score-display { font-size: 20px; font-weight: bold; width: 30px; text-align: center; }
+        
+        .radio-group { display: flex; flex-wrap: wrap; gap: 10px; }
+        .radio-group label { background: #fff; padding: 5px 10px; border: 1px solid #ccc; border-radius: 5px; cursor: pointer; }
+        .radio-group input:checked + span { font-weight: bold; color: var(--primary); }
+        
+        textarea { width: 100%; height: 60px; box-sizing: border-box; margin-top: 5px; }
+
+        #submit-btn {
+            position: fixed; bottom: 20px; right: 20px; left: 20px;
+            background: #28a745; color: white; padding: 15px;
+            font-size: 20px; text-align: center; border: none; border-radius: 50px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3); cursor: pointer; z-index: 100;
+        }
+        #submit-btn:disabled { background: #ccc; }
+
+        @media (max-width: 768px) {
+            .scouting-grid { grid-template-columns: 1fr; } 
+        }
+    </style>
+</head>
+<body>
+
+    <div id="setup-screen">
+        <h1>FRC 2026 Scouting Setup</h1>
+        <div class="form-group">
+            <label>Scouter Name</label>
+            <input type="text" id="scouter-name">
+        </div>
+        <div class="form-group">
+            <label>Match Number</label>
+            <input type="number" id="match-number">
+        </div>
+        <div class="form-group">
+            <label>Team 1 Number</label>
+            <input type="number" id="team-1">
+        </div>
+        <div class="form-group">
+            <label>Team 2 Number</label>
+            <input type="number" id="team-2">
+        </div>
+        <div class="form-group">
+            <label>Team 3 Number</label>
+            <input type="number" id="team-3">
+        </div>
+        <button class="btn-start" onclick="startScouting()">Start Scouting</button>
+    </div>
+
+    <div id="scouting-screen" class="hidden">
+        <div class="scouting-grid" id="robot-container">
+            </div>
+        <button id="submit-btn" onclick="submitData()">Submit Data</button>
+    </div>
+
+    <script>
+        // *** 記得替換成你的 URL ***
+        const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxlP2VvTJbTbvubFC7RR11NT_ozXnrfl_FoFGjCS46xnJO0XBmfNMXgtm2fPCvHzp4/exec"; 
+
+        let robotsData = [];
+
+        function startScouting() {
+            const scouter = document.getElementById('scouter-name').value;
+            const match = document.getElementById('match-number').value;
+            const t1 = document.getElementById('team-1').value;
+            const t2 = document.getElementById('team-2').value;
+            const t3 = document.getElementById('team-3').value;
+
+            if (!scouter || !match || (!t1 && !t2 && !t3)) {
+                alert("請填寫必要資訊");
+                return;
+            }
+
+            robotsData = [
+                { id: 1, team: t1, data: getEmptyData() },
+                { id: 2, team: t2, data: getEmptyData() },
+                { id: 3, team: t3, data: getEmptyData() }
+            ];
+
+            renderScoutingInterface();
+            document.getElementById('setup-screen').classList.add('hidden');
+            document.getElementById('scouting-screen').classList.remove('hidden');
+        }
+
+        function getEmptyData() {
+            return {
+                autoFuel: 0,
+                autoTower: 0,
+                teleFuel: 0,
+                teleTower: 0,
+                totalScore: 0, // 新增總分欄位
+                comments: ""
+            };
+        }
+
+        // 自動計算總分函式
+        function calculateTotal(robotIndex) {
+            const d = robotsData[robotIndex].data;
+            // 計算邏輯：Fuel 為 1 分，Tower 依據選擇的分數
+            const total = parseInt(d.autoFuel) + parseInt(d.autoTower) + parseInt(d.teleFuel) + parseInt(d.teleTower);
+            
+            // 更新資料與畫面
+            d.totalScore = total;
+            const displayEl = document.getElementById(`r${robotIndex}-totalScoreDisplay`);
+            if(displayEl) displayEl.innerText = total;
+        }
+
+        function renderScoutingInterface() {
+            const container = document.getElementById('robot-container');
+            container.innerHTML = '';
+
+            robotsData.forEach((robot, index) => {
+                if (!robot.team) return;
+
+                const html = `
+                <div class="robot-card">
+                    <div class="card-header">Team ${robot.team}</div>
+                    
+                    <div class="phase auto-phase">
+                        <span class="phase-title">AUTO</span>
+                        <div class="control-row">
+                            <span>FUEL</span>
+                            <div class="counter-controls">
+                                <button class="counter-btn" onclick="updateScore(${index}, 'autoFuel', -1)">-</button>
+                                <span class="score-display" id="r${index}-autoFuel">0</span>
+                                <button class="counter-btn" onclick="updateScore(${index}, 'autoFuel', 1)">+</button>
+                            </div>
+                        </div>
+                        <div class="control-row" style="display:block">
+                            <span>TOWER</span>
+                            <div class="radio-group">
+                                <label><input type="radio" name="r${index}-autoTower" value="0" checked onchange="updateRadio(${index}, 'autoTower', 0)"> 0</label>
+                                <label><input type="radio" name="r${index}-autoTower" value="15" onchange="updateRadio(${index}, 'autoTower', 15)"> 15</label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="phase tele-phase">
+                        <span class="phase-title">TELEOP</span>
+                        <div class="control-row">
+                            <span>FUEL</span>
+                            <div class="counter-controls">
+                                <button class="counter-btn" onclick="updateScore(${index}, 'teleFuel', -1)">-</button>
+                                <span class="score-display" id="r${index}-teleFuel">0</span>
+                                <button class="counter-btn" onclick="updateScore(${index}, 'teleFuel', 1)">+</button>
+                            </div>
+                        </div>
+                        <div class="control-row" style="display:block">
+                            <span>TOWER</span>
+                            <div class="radio-group">
+                                <label><input type="radio" name="r${index}-teleTower" value="0" checked onchange="updateRadio(${index}, 'teleTower', 0)"> 0</label>
+                                <label><input type="radio" name="r${index}-teleTower" value="10" onchange="updateRadio(${index}, 'teleTower', 10)"> 10</label>
+                                <label><input type="radio" name="r${index}-teleTower" value="20" onchange="updateRadio(${index}, 'teleTower', 20)"> 20</label>
+                                <label><input type="radio" name="r${index}-teleTower" value="30" onchange="updateRadio(${index}, 'teleTower', 30)"> 30</label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="phase total-phase">
+                        <div>TOTAL SCORE</div>
+                        <div class="total-score-display" id="r${index}-totalScoreDisplay">0</div>
+                    </div>
+
+                    <div class="phase">
+                        <div class="control-row" style="display:block;">
+                            <span>Comments</span>
+                            <textarea oninput="updateText(${index}, 'comments', this.value)"></textarea>
+                        </div>
+                    </div>
+                </div>
+                `;
+                container.innerHTML += html;
+            });
+        }
+
+        function updateScore(robotIndex, field, delta) {
+            const current = robotsData[robotIndex].data[field];
+            const newVal = Math.max(0, current + delta);
+            robotsData[robotIndex].data[field] = newVal;
+            document.getElementById(`r${robotIndex}-${field}`).innerText = newVal;
+            
+            // 每次變更分數後，觸發總分計算
+            calculateTotal(robotIndex);
+        }
+
+        function updateRadio(robotIndex, field, value) {
+            robotsData[robotIndex].data[field] = parseInt(value);
+            // 每次變更選項後，觸發總分計算
+            calculateTotal(robotIndex);
+        }
+
+        function updateText(robotIndex, field, value) {
+            robotsData[robotIndex].data[field] = value;
+        }
+
+        function submitData() {
+            const btn = document.getElementById('submit-btn');
+            if(SCRIPT_URL.includes("你的_WEB_APP_URL")) {
+                alert("錯誤：請填入 Google Apps Script URL！");
+                return;
+            }
+
+            btn.disabled = true;
+            btn.innerText = "Sending...";
+
+            const payload = robotsData.filter(r => r.team).map(r => {
+                return {
+                    scouterName: document.getElementById('scouter-name').value,
+                    matchNumber: document.getElementById('match-number').value,
+                    teamNumber: r.team,
+                    autoFuel: r.data.autoFuel,
+                    autoTower: r.data.autoTower,
+                    teleopFuel: r.data.teleFuel,
+                    teleopTower: r.data.teleTower,
+                    totalScore: r.data.totalScore, // 送出總分
+                    comments: r.data.comments
+                };
+            });
+
+            fetch(SCRIPT_URL, {
+                method: 'POST',
+                mode: 'no-cors',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            }).then(() => {
+                alert("Data Saved!");
+                location.reload();
+            }).catch(err => {
+                console.error(err);
+                alert("Error saving data");
+                btn.disabled = false;
+                btn.innerText = "Submit Data";
+            });
+        }
+    </script>
+</body>
+</html>
